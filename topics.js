@@ -384,6 +384,29 @@ function directDependencies(graph) {
 
 const uses = directDependencies(declaredUses);
 
+// Walk the dependency graph, not the reading tree. Breadth-first traversal
+// keeps one shortest path per idea, including the selected block itself.
+function pathsTo(target) {
+    const paths = new Map([[target, [target]]]);
+    for (const [id, path] of paths) {
+        for (const input of Object.keys(uses[id] || {})) {
+            if (!paths.has(input)) paths.set(input, [input, ...path]);
+        }
+    }
+    return paths;
+}
+
+function commonOrigins(left, right) {
+    const a = pathsTo(left), b = pathsTo(right);
+    const common = [...a.keys()].filter(id => b.has(id));
+    // Every input of a shared idea is shared too. Stop at the nearest
+    // shared idea on each branch, even if the two paths differ in length.
+    const farther = new Set(common.flatMap(id => Object.keys(uses[id] || {})));
+    return common.filter(id => !farther.has(id)).map(id => ({
+        id, paths: [a.get(id), b.get(id)],
+    }));
+}
+
 for (const item of topics.values()) {
     item.roles = [layouts.has(item.id) && "Layout", codecs.has(item.id) && "Codec"].filter(Boolean);
     if (item.parent) topics.get(item.parent).children.push(item.id);

@@ -544,17 +544,42 @@ function selectionBar() {
         <a href="#map" class="btn" aria-label="Отменить сравнение">${icon("x")}</a>`;
 }
 
-function compareLinks(title, hint, [left, right]) {
-    const a = new Map(left), b = new Map(right);
-    const common = left.filter(([id]) => b.has(id));
-    const unique = [left.filter(([id]) => !b.has(id)), right.filter(([id]) => !a.has(id))];
+function originRow({ id, paths }, branch = false) {
+    // When comparing an idea with its descendant, there is only one path.
+    const routes = paths.filter(path => path.length > 1);
+    const split = routes.length === 2;
+    const pathLine = path => {
+        const label = branch ? "" : uses[path[1]][id];
+        const steps = (split ? path.slice(1) : path).map(tag).join(icon("arrow", 15));
+        return `<div><div class="steps">${steps}</div>${label ? `<small>${label}</small>` : ""}</div>`;
+    };
+    return `<div class="shared">${split ? tag(id) : ""}
+        <div class="${split ? "two routes" : ""}">${routes.map(pathLine).join("")}</div></div>`;
+}
+
+// A common section of the reading tree is not a shared dependency.
+function sharedBranch() {
+    const paths = pair.map(id => trail(id).map(item => item.id));
+    let i = 0;
+    while (paths[0][i + 1] && paths[0][i + 1] === paths[1][i + 1]) i++;
+    if (!i) return '<p class="empty">На карте нет общих зависимостей.</p>';
+    return `<div class="shared-list"><strong>Общая ветка карты · общих зависимостей нет</strong>
+        ${originRow({id: paths[0][i], paths: paths.map(path => path.slice(i))}, true)}</div>`;
+}
+
+function compareLinks(title, hint, [left, right], origins = null) {
+    const b = new Map(right);
+    const common = origins ? origins.map(x => x.id) : left.map(([id]) => id).filter(id => b.has(id));
+    const unique = [left, right].map((links, i) => links.filter(([id]) => origins
+        ? !origins.some(origin => origin.paths[i].at(-2) === id)
+        : !common.includes(id)));
     const link = ([id, label]) => `<button class="match" data-go="${id}" style="--tone:${color(id)}">
         ${icon(topics.get(id).icon, 17)}<span>${topics.get(id).name}<small>${label}</small></span></button>`;
     const row = (links, i) => `<div class="unique">
-        <strong>Только ${topics.get(pair[i]).name}</strong>
-        ${links.map(link).join("") || '<small>Нет отдельных связей</small>'}
+        <strong>${origins ? (common.length ? "Другие входы ·" : "Входы ·") : "Только"} ${topics.get(pair[i]).name}</strong>
+        ${links.map(link).join("") || '<small>Других связей нет</small>'}
     </div>`;
-    const shared = common.map(([id, label]) => {
+    const shared = origins ? origins.map(origin => originRow(origin)) : left.filter(([id]) => b.has(id)).map(([id, label]) => {
         const same = label === b.get(id);
         return `<div class="shared">
             ${tag(id)}
@@ -562,11 +587,11 @@ function compareLinks(title, hint, [left, right]) {
         </div>`;
     });
     return `<section class="comparison-group">
-        <h2>${title}<span>${hint}</span>${!common.length && (left.length || right.length) ? "<small>Нет общих связей</small>" : ""}</h2>
-        ${!left.length && !right.length ? '<p class="empty">У обоих блоков нет таких связей на карте.</p>' : `
-            ${common.length ? `<div class="shared-list"><strong>Общие · ${common.length}</strong>${shared.join("")}</div>` : ""}
-            ${unique.some(list => list.length) ? `<div class="two">${unique.map(row).join("")}</div>` : ""}
-        `}
+        <h2>${title}<span>${hint}</span></h2>
+        ${common.length ? `<div class="shared-list"><strong>${origins ? "Общая основа" : "Общие"} · ${common.length}</strong>${shared.join("")}</div>` : ""}
+        ${origins && !common.length ? sharedBranch() : ""}
+        ${!origins && !left.length && !right.length ? '<p class="empty">У обоих блоков нет выходов на карте.</p>' : ""}
+        ${unique.some(list => list.length) ? `<div class="two">${unique.map(row).join("")}</div>` : ""}
     </section>`;
 }
 
@@ -576,7 +601,7 @@ function comparison() {
     $("#collection").innerHTML = `<div class="shelf comparison">
         <div class="compare-heading"><h1>Сравнение блоков</h1>
             <a class="compare-link" href="#compare">${icon("compare", 16)} Новая пара</a></div>
-        <p>Только прямые связи. Зависимости через другие блоки не повторяются.</p>
+        <p>Идём от блоков вверх до ближайших общих идей. Для каждой показываем кратчайшие пути.</p>
         <div class="two pair">
             ${items.map((item, i) => `<div class="pair-item colored" style="--tone:${color(item.id)}">
                 <button data-go="${item.id}">${icon(item.icon, 22)}${item.name}</button>
@@ -585,8 +610,8 @@ function comparison() {
                 </div>
             </div>`).join("")}
         </div>
-        ${compareLinks("Входы", "Из каких идей собран блок", links.map(x => x.incoming))}
-        ${compareLinks("Выходы", "Где применяется", links.map(x => x.outgoing))}
+        ${compareLinks("Входы", "Ближайшие общие предки и прямые связи", links.map(x => x.incoming), commonOrigins(...pair))}
+        ${compareLinks("Выходы", "Где применяется напрямую", links.map(x => x.outgoing))}
         <section class="comparison-group">
             <h2>Примеры</h2>
             <div class="two examples">${items.map(t => `<div class="colored" style="--tone:${color(t.id)}">
@@ -599,15 +624,28 @@ function comparison() {
 function closeTopic() {
     if (selected) location.hash = page;
 }
+const compareNav = $('[data-page="compare"]');
+compareNav.onclick = e => {
+    // The active link has the current hash, so clicking it won't fire hashchange.
+    if (pair && page === "map" && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        openSearch(pair.length);
+    }
+};
 function route() {
     const id = location.hash.slice(1);
     const previous = selected;
     const wasMap = page === "map";
+    const wasPicking = pair !== null && wasMap;
     const [mode, ...ids] = id.split("/");
     pair = mode === "compare" ? [...new Set(ids.filter(key => topics.has(key)))].slice(0, 2) : null;
     selected = topics.has(id) ? id : null;
     page = pair?.length === 2 ? "compare" : ["saved", "library"].includes(id) ? id : "map";
-    $('[data-page="compare"]').href = selected ? comparisonHash([selected]) : "#compare";
+    const picking = pair !== null && page === "map";
+    // Keep list selection in the dialog and map selection on the map.
+    const showPicker = picking && (!wasPicking || searchBox.open);
+    if (!showPicker && searchBox.open) searchBox.close();
+    compareNav.href = comparisonHash(selected ? [selected] : picking ? pair : []);
     for (const link of document.querySelectorAll("nav a")) {
         if (link.dataset.page === (pair ? "compare" : page)) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
@@ -643,6 +681,7 @@ function route() {
         if (narrow() && previous && wasMap) focusBranch(previous);
         if (previous && wasMap) positions.get(previous)?.el.querySelector(".card").focus({ preventScroll: true });
     }
+    if (showPicker) openSearch(pair.length);
 }
 window.addEventListener("hashchange", route);
 window.addEventListener("resize", () => {
@@ -656,7 +695,7 @@ function handleClick(e) {
     const button = e.target.closest("button");
     if (!button) return;
     const data = button.dataset;
-    if ("close" in data || data.go || data.choice) button.closest("dialog")?.close();
+    if ("close" in data || data.go) button.closest("dialog")?.close();
     if ("pick" in data) openSearch(Number(data.pick));
     if (data.choice) chooseBlock(data.choice, Number(data.slot));
     if (data.go) {
@@ -729,12 +768,19 @@ query.onkeydown = e => {
     }
 };
 function openSearch(slot) {
-    if (slot === undefined) delete searchBox.dataset.slot;
-    else searchBox.dataset.slot = slot;
-    query.placeholder = slot === undefined ? "Тема, статья или автор…" : "Найти блок для сравнения…";
+    const choosing = slot !== undefined;
+    const other = choosing && topics.get(pair[1 - slot]);
+    const title = other ? `С чем сравнить ${other.name}?` : "Выберите первый блок";
+    $(".pick-heading").hidden = !choosing;
+    $(".pick-heading button").hidden = page !== "map";
+    $("#pickTitle").textContent = choosing ? title : "";
+    searchBox.setAttribute("aria-label", choosing ? title : "Поиск");
+    if (choosing) searchBox.dataset.slot = slot;
+    else delete searchBox.dataset.slot;
+    query.placeholder = choosing ? "Найти блок…" : "Тема, статья или автор…";
     query.value = "";
+    if (!searchBox.open) searchBox.showModal();
     matches();
-    searchBox.showModal();
     query.focus();
 }
 $("#find").onclick = () => openSearch(pair && page === "map" ? pair.length : undefined);

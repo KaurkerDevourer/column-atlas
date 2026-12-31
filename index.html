@@ -6,11 +6,11 @@
     <meta name="theme-color" content="#ffffff">
     <title>Column Atlas — кодеки и раскладки данных</title>
     <link rel="icon" href="mark.svg">
-    <link rel="stylesheet" href="atlas.css">
+    <link rel="stylesheet" href="atlas.css?v=3">
     <script defer src="sources.js"></script>
-    <script defer src="topics.js"></script>
-    <script defer src="icons.js"></script>
-    <script defer src="atlas.js"></script>
+    <script defer src="topics.js?v=3"></script>
+    <script defer src="icons.js?v=3"></script>
+    <script defer src="atlas.js?v=3"></script>
 </head>
 <body>
     <header>
@@ -61,6 +61,10 @@
         <aside id="detail" hidden aria-label="Карточка темы"></aside>
     </main>
     <dialog id="searchBox" aria-label="Поиск">
+        <div class="pick-heading" hidden>
+            <h2 id="pickTitle" aria-live="polite"></h2>
+            <button type="button" class="compare-link" data-close><i data-icon="map"></i>Выбрать на карте</button>
+        </div>
         <div class="search-bar">
             <i data-icon="search"></i><input id="query" type="search" autocomplete="off" placeholder="Тема, статья или автор…" aria-label="Поисковый запрос">
             <button class="btn" data-close aria-label="Закрыть"><i data-icon="x"></i></button>
@@ -74,7 +78,7 @@
         <p><b>Layout</b> — что лежит рядом в памяти. <b>Codec</b> — как представлены значения. Обе метки означают, что метод меняет и то и другое. Кнопки над картой подсвечивают темы нужного типа.</p>
         <p>Сплошные линии ведут от раздела к подтемам. Пунктир идёт от идеи к тому, где она применяется. Это может быть отдельный вариант или следующий шаг, а не обязательное условие.</p>
         <p>Карта показывает прямые связи. Например, от Delta к InterBlock можно пройти через FastLanes, поэтому второй стрелки напрямую нет.</p>
-        <p>Нажмите «Сравнить» и выберите два блока на карте или через поиск. Входы — из каких идей собран блок, выходы — где применяется. Адрес сравнения можно отправить другому человеку.</p>
+        <p>Нажмите «Сравнить» и выберите два блока через поиск или на карте. Для входов сравнение идёт вверх до ближайших общих идей и показывает пути от них к обоим блокам. Выходы показывают прямые применения. Адрес сравнения можно отправить другому человеку.</p>
         <p>Нажмите на название, чтобы открыть пример и список чтения. Кнопка с плюсом у узла раскрывает подтемы. <b>Custom</b> отмечает наш эксперимент.</p>
         <p>Двигайте карту мышью или пальцем. Меняйте масштаб колёсиком или двумя пальцами. Кнопка с рамкой впишет граф в окно.</p>
         <p>Поиск — <kbd>/</kbd> или <kbd>Ctrl K</kbd> / <kbd>⌘ K</kbd>. Закрыть карточку — <kbd>Esc</kbd>. Закладки хранятся только в этом браузере.</p>
