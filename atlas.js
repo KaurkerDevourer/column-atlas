@@ -19,6 +19,7 @@ let expanded = initial();
 let section = "root";
 let page = "map";
 let selected = null;
+let pair = null; // null: browsing, 0–1 topics: picking on the map, 2: comparison
 let role = "";
 let focused = false;
 let positions = new Map();
@@ -139,9 +140,8 @@ function interblockEdges() {
     const target = positions.get("interblock");
     if (focused || !target) return "";
     let paths = "";
-    for (const id of ["zigzag", "checkpoints"]) {
-        const from = positions.get(id);
-        if (!from) continue;
+    const from = positions.get("zigzag");
+    if (uses.interblock?.zigzag && from) {
         const signed = Math.sign(target.y - from.y);
         if (narrow()) {
             const x = from.x + from.el.offsetWidth + (from.el.querySelector(".fold") ? 16 : 1);
@@ -153,21 +153,13 @@ function interblockEdges() {
             const x = from.x + from.w/2 + (from.el.querySelector(".fold") ? 12 : 1);
             const end = target.x + target.w * .12;
             const y = target.y - signed * (target.h/2 + 3);
-            if (from.kids.length) {
-                // Leave room for Elias–Fano below the target.
-                const tip = target.x - target.w/2 - 2;
-                paths += dashed(`M${x} ${from.y-4} C${tip-12} ${from.y-5} ${tip-21} ${target.y+12} ${tip} ${target.y+12}`);
-            } else {
-                paths += dashed(`M${x} ${from.y} H${end-26} Q${end} ${from.y} ${end} ${y}`);
-            }
-            if (id === "zigzag") paths += `<text x="${end-36}" y="${from.y-7}" text-anchor="end"
-                font-size="13" font-weight="550" fill="#6241c3">ClickHouse</text>`;
+            paths += dashed(`M${x} ${from.y} H${end-26} Q${end} ${from.y} ${end} ${y}`);
         }
     }
     // On the overview, carry the mask around the outside of the right branch.
     // Hide this shortcut if newly opened topics would cross its path.
     const skip = positions.get("skip");
-    if (!narrow() && skip && !skip.kids.length) {
+    if (!narrow() && uses.interblock?.skip && skip && !skip.kids.length) {
         const x = skip.x + skip.w / 2 + 13;
         const end = target.x + target.w / 2 + 3;
         const rail = end + 19;
@@ -343,6 +335,7 @@ function focusBranch(id, minZoom = .8) {
 function markSelected() {
     for (const p of positions.values()) {
         const button = p.el.querySelector(".card");
+        if (pair) button.setAttribute("aria-pressed", pair.includes(p.id));
         if (p.id === selected) button.setAttribute("aria-current", "true");
         else button.removeAttribute("aria-current");
     }
@@ -465,22 +458,13 @@ function related(item) {
         list("Где применяется", outgoing, false);
 }
 
-const versions = `<table class="versions">
-    <caption>Что включено в InterBlock</caption>
-    <thead><tr><th>Вариант</th><th>ZigZag</th><th>Пропуск групп</th></tr></thead>
-    <tbody>
-        <tr><th>Стенд C++</th><td>Нет</td><td>По ID строк</td></tr>
-        <tr><th>ClickHouse IB-ZZ с PREWHERE</th><td>Да</td><td>По маске</td></tr>
-        <tr><th>ClickBench 16×32</th><td>Да</td><td>Нет</td></tr>
-    </tbody>
-</table>`;
-
 function details(item) {
     const path = trail(item.id).slice(0, -1);
     panel.style.setProperty("--tone", color(item.id));
     panel.className = "colored";
     panel.innerHTML = `<div class="actions">
         <button class="btn" data-dismiss title="Закрыть" aria-label="Закрыть">${icon("x", 21)}</button>
+        <a class="compare-link" href="#compare/${item.id}">${icon("compare", 16)} Сравнить</a>
         ${saveButton(item)}
     </div>
     <div class="content">
@@ -488,7 +472,6 @@ function details(item) {
         <h1>${icon(item.icon, 28)}${item.name}${item.id === "interblock" ? custom : ""}</h1>
         ${badges(item, true)}
         <p>${item.intro}</p>
-        ${item.id === "interblock" ? versions : ""}
         ${diagram(item)}
         <p>${item.note}</p>
         ${related(item)}
@@ -532,6 +515,87 @@ function collection() {
     </div>`;
 }
 
+function comparisonHash(ids) {
+    return ["#compare", ...ids].join("/");
+}
+
+function chooseBlock(id, slot) {
+    // Choosing the highlighted block again cancels the first selection.
+    const next = [...pair];
+    if (next.includes(id)) {
+        if (next.length === 1) location.hash = "#compare";
+        return;
+    }
+    next[slot] = id;
+    location.hash = comparisonHash(next);
+}
+
+function selectionBar() {
+    const bar = $("#picker");
+    const picking = pair && pair.length < 2;
+    bar.hidden = !picking;
+    $("#map").classList.toggle("picking", !!picking);
+    if (!picking) return;
+    const first = topics.get(pair[0]);
+    bar.innerHTML = `
+        ${first ? `<button data-pick="0" class="chosen" aria-label="Заменить ${first.name}">${icon(first.icon, 16)}${first.name}</button>` : ""}
+        <button data-pick="${pair.length}" class="prompt">${icon("search", 16)}
+            Выберите ${first ? "второй" : "первый"} блок</button>
+        <a href="#map" class="btn" aria-label="Отменить сравнение">${icon("x")}</a>`;
+}
+
+function compareLinks(title, hint, [left, right]) {
+    const a = new Map(left), b = new Map(right);
+    const common = left.filter(([id]) => b.has(id));
+    const unique = [left.filter(([id]) => !b.has(id)), right.filter(([id]) => !a.has(id))];
+    const link = ([id, label]) => `<button class="match" data-go="${id}" style="--tone:${color(id)}">
+        ${icon(topics.get(id).icon, 17)}<span>${topics.get(id).name}<small>${label}</small></span></button>`;
+    const row = (links, i) => `<div class="unique">
+        <strong>Только ${topics.get(pair[i]).name}</strong>
+        ${links.map(link).join("") || '<small>Нет отдельных связей</small>'}
+    </div>`;
+    const shared = common.map(([id, label]) => {
+        const same = label === b.get(id);
+        return `<div class="shared">
+            ${tag(id)}
+            ${same ? `<small>${label}</small>` : `<div class="two"><small>${label}</small><small>${b.get(id)}</small></div>`}
+        </div>`;
+    });
+    return `<section class="comparison-group">
+        <h2>${title}<span>${hint}</span>${!common.length && (left.length || right.length) ? "<small>Нет общих связей</small>" : ""}</h2>
+        ${!left.length && !right.length ? '<p class="empty">У обоих блоков нет таких связей на карте.</p>' : `
+            ${common.length ? `<div class="shared-list"><strong>Общие · ${common.length}</strong>${shared.join("")}</div>` : ""}
+            ${unique.some(list => list.length) ? `<div class="two">${unique.map(row).join("")}</div>` : ""}
+        `}
+    </section>`;
+}
+
+function comparison() {
+    const items = pair.map(id => topics.get(id));
+    const links = pair.map(connections);
+    $("#collection").innerHTML = `<div class="shelf comparison">
+        <div class="compare-heading"><h1>Сравнение блоков</h1>
+            <a class="compare-link" href="#compare">${icon("compare", 16)} Новая пара</a></div>
+        <p>Только прямые связи. Зависимости через другие блоки не повторяются.</p>
+        <div class="two pair">
+            ${items.map((item, i) => `<div class="pair-item colored" style="--tone:${color(item.id)}">
+                <button data-go="${item.id}">${icon(item.icon, 22)}${item.name}</button>
+                <div class="row">${badges(item, true)}
+                    <button class="change" data-pick="${i}" aria-label="Заменить ${item.name}">Заменить</button>
+                </div>
+            </div>`).join("")}
+        </div>
+        ${compareLinks("Входы", "Из каких идей собран блок", links.map(x => x.incoming))}
+        ${compareLinks("Выходы", "Где применяется", links.map(x => x.outgoing))}
+        <section class="comparison-group">
+            <h2>Примеры</h2>
+            <div class="two examples">${items.map(t => `<div class="colored" style="--tone:${color(t.id)}">
+                ${tag(t.id)}${diagram(t)}<p>${t.intro}</p>
+            </div>`).join("")}</div>
+        </section>
+    </div>`;
+}
+
 function closeTopic() {
     if (selected) location.hash = page;
 }
@@ -539,18 +603,22 @@ function route() {
     const id = location.hash.slice(1);
     const previous = selected;
     const wasMap = page === "map";
+    const [mode, ...ids] = id.split("/");
+    pair = mode === "compare" ? [...new Set(ids.filter(key => topics.has(key)))].slice(0, 2) : null;
     selected = topics.has(id) ? id : null;
-    if (!selected) page = ["saved","library"].includes(id) ? id : "map";
-    else page = "map";
+    page = pair?.length === 2 ? "compare" : ["saved", "library"].includes(id) ? id : "map";
+    $('[data-page="compare"]').href = selected ? comparisonHash([selected]) : "#compare";
     for (const link of document.querySelectorAll("nav a")) {
-        if (link.dataset.page === page) link.setAttribute("aria-current", "page");
+        if (link.dataset.page === (pair ? "compare" : page)) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
     }
+    selectionBar();
     panel.hidden = !selected;
     $("#collection").hidden = page === "map";
     $("#map").hidden = page !== "map";
     if (page !== "map") {
-        collection();
+        if (page === "compare") comparison();
+        else collection();
         $("#collection").scrollTop = 0;
         return;
     }
@@ -565,8 +633,13 @@ function route() {
         focusBranch(selected, .95);
         panel.querySelector("[data-dismiss]").focus({ preventScroll: true });
     } else {
+        if (pair?.length && !positions.has(pair[0])) {
+            for (const item of trail(pair[0]).slice(1, -1)) expanded.add(item.id);
+        }
+        const keepPosition = pair && wasMap && !previous && positions.size;
         draw();
-        fit();
+        if (keepPosition) move(viewport.x, viewport.y);
+        else fit();
         if (narrow() && previous && wasMap) focusBranch(previous);
         if (previous && wasMap) positions.get(previous)?.el.querySelector(".card").focus({ preventScroll: true });
     }
@@ -583,8 +656,13 @@ function handleClick(e) {
     const button = e.target.closest("button");
     if (!button) return;
     const data = button.dataset;
-    if ("close" in data || data.go) button.closest("dialog")?.close();
-    if (data.go) location.hash = data.go;
+    if ("close" in data || data.go || data.choice) button.closest("dialog")?.close();
+    if ("pick" in data) openSearch(Number(data.pick));
+    if (data.choice) chooseBlock(data.choice, Number(data.slot));
+    if (data.go) {
+        if (pair && page === "map") chooseBlock(data.go, pair.length);
+        else location.hash = data.go;
+    }
     if ("dismiss" in data) closeTopic();
     if (data.save) toggleSaved(button);
     if ("role" in data) {
@@ -623,8 +701,10 @@ function normalize(s) {
 }
 function matches() {
     const q = normalize(query.value);
+    const slot = searchBox.dataset.slot;
     const relevant = [];
     for (const t of topics.values()) {
+        if (slot !== undefined && pair?.includes(t.id)) continue;
         const scores = [t.name, t.id, ...t.keywords.split(" "), t.keywords, t.intro, t.note];
         const match = scores.findIndex(s => s.toLowerCase().includes(query.value.toLowerCase()) ||
             (q.length > 3 && normalize(s).includes(q)));
@@ -632,9 +712,10 @@ function matches() {
         if (score !== -1) relevant.push({ t, score });
     }
     const items = relevant.sort((a,b) => a.score - b.score).map(({ t }) =>
-        `<button data-go="${t.id}" class="result" style="--tone:${color(t.id)}">${icon(t.icon, 20)}
+        `<button ${slot === undefined ? `data-go="${t.id}"` : `data-choice="${t.id}" data-slot="${slot}"`}
+            class="result" style="--tone:${color(t.id)}">${icon(t.icon, 20)}
         <span>${t.name}<small>${trail(t.id).slice(0,-1).map(p => p.name).join(" / ")}</small></span></button>`);
-    const papers = q ? index.filter(([, [title, author]]) => normalize(title+author).includes(q)) : [];
+    const papers = slot === undefined && q ? index.filter(([, [title, author]]) => normalize(title+author).includes(q)) : [];
     $("#matches").innerHTML = items.join("") + papers.map(([id]) => citation(id)).join("") ||
         "<p>Ничего не найдено. Попробуйте другое название.</p>";
     $("#matches").scrollTop = 0;
@@ -642,14 +723,21 @@ function matches() {
 
 query.oninput = matches;
 query.onkeydown = e => {
-    if (e.key === "Enter") $("#matches button, #matches a")?.click();
+    if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        $("#matches button, #matches a")?.click();
+    }
 };
-$("#find").onclick = () => {
+function openSearch(slot) {
+    if (slot === undefined) delete searchBox.dataset.slot;
+    else searchBox.dataset.slot = slot;
+    query.placeholder = slot === undefined ? "Тема, статья или автор…" : "Найти блок для сравнения…";
     query.value = "";
     matches();
     searchBox.showModal();
     query.focus();
-};
+}
+$("#find").onclick = () => openSearch(pair && page === "map" ? pair.length : undefined);
 $("#help").onclick = () => $("#guide").showModal();
 for (const modal of document.querySelectorAll("dialog")) {
     modal.onclick = e => {
@@ -662,6 +750,7 @@ document.addEventListener("keydown", e => {
     if ($("dialog[open]")) return;
     if (e.key === "Escape") {
         if (!$("#sections").hidden) menu(false);
+        else if (pair) location.hash = "map";
         else closeTopic();
     }
     if (e.key === "/" || ((e.metaKey || e.ctrlKey) && e.code === "KeyK")) {

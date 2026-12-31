@@ -148,7 +148,8 @@ main:has(#detail:not([hidden])) #map { right: var(--panel); }
     border-left: 1px solid var(--line); background: white; z-index: 3;
     box-shadow: -4px 0 20px #26294606; overflow: auto; overscroll-behavior: contain;
 }
-.actions { justify-content: space-between; padding: 14px 20px 10px; position: sticky; top: 0; background: #fffffff5; }
+.actions { gap: 8px; padding: 14px 20px 10px; position: sticky; top: 0; background: #fffffff5; z-index: 1; }
+.actions .compare-link { margin-left: auto; }
 [data-save][aria-pressed=true] svg { color: var(--purple); fill: #e4ddff; }
 .content { padding: 4px 28px 44px; }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; }
@@ -158,14 +159,7 @@ h1 { font-size: 28px; letter-spacing: -.8px; line-height: 1.22; display: flex; g
 h1 svg, .result svg, .bookmark svg { color: var(--tone); }
 .content h1 { margin: 15px 0; font-size: clamp(22px, 2.2vw, 29px); }
 .content > .badges { display: flex; gap: 5px; margin: -4px 0 15px; }
-.content .badge { height: auto; padding: 5px 9px; }
-.versions { margin: 20px 0; text-align: left; width: 100%; font-size: 13px; border-collapse: collapse; }
-.versions caption { padding: 0 0 7px; font-weight: 650; font-size: 15px; text-align: left; }
-.versions th, .versions td { padding: 8px 5px; border-bottom: 1px solid var(--line); }
-.versions th { font-weight: 550; }
-.versions thead { color: #626881; font-size: 12px; }
-.versions td { color: #454964; }
-.versions tbody td:last-child { min-width: 75px; }
+.content .badge, .pair .badge { height: auto; padding: 5px 9px; }
 .relations button { width: 100%; justify-content: start; text-align: left; padding: 10px 2px; gap: 11px; border-top: 1px solid var(--line); }
 .relations button:hover { background: #f8f8fc; }
 .relations small { display: block; color: var(--muted); font-size: 13px; }
@@ -222,6 +216,58 @@ dialog::backdrop { background: #13172940; backdrop-filter: blur(2px); }
 .result small { margin: 3px 0 0; }
 .result:hover, .result:focus-visible { background: #f5f4fb; }
 #notice:not(:empty) { position: fixed; bottom: 60px; z-index: 6; left: 50%; transform: translateX(-50%); background: #292a3c; color: white; padding: 14px 18px; border-radius: 7px; }
+.compare-link, .chosen, .prompt {
+    display: inline-flex; align-items: center; gap: 7px; color: #5638bf;
+    background: #f0edff; padding: 8px 11px; border-radius: 8px; font-size: 14px; font-weight: 560;
+}
+.compare-link:hover, .chosen:hover, .prompt:hover { background: #e7e1ff; }
+.picking .key { display: none; }
+.picker {
+    position: absolute; bottom: 23px; left: 50%; transform: translateX(-50%); display: flex;
+    padding: 6px; align-items: center; gap: 6px; box-shadow: 0 4px 18px #3c306319;
+}
+.prompt { background: white; }
+.picking .node .card[aria-pressed=true] {
+    box-shadow: 0 0 0 3px var(--purple), 0 0 0 7px #dfd9ff;
+}
+.picker .btn { display: grid; place-items: center; }
+.picking .node:has([aria-pressed=true]) { opacity: 1; }
+.shelf.comparison { max-width: 990px; padding-top: 32px; }
+.compare-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px; }
+.compare-heading h1 { margin: 0; font-size: 29px; }
+.comparison > p, .comparison .empty { color: var(--muted); font-size: 14px; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.comparison button { overflow-wrap: anywhere; min-width: 0; text-align: left; }
+.pair { position: sticky; top: 0; padding: 18px 0 10px; background: #fcfcfe; z-index: 1; }
+.pair-item { background: var(--pale); border: 1px solid var(--stroke); border-radius: 13px; padding: 15px 18px; }
+.pair-item [data-go] { font-size: 20px; letter-spacing: -.3px; font-weight: 650; color: var(--ink); margin-bottom: 8px; }
+.pair-item [data-go]:hover, .change:hover { text-decoration: underline; }
+.change { font-size: 13px; font-weight: 540; margin-left: auto; color: var(--ink); padding: 4px 0; }
+.comparison-group { margin: 18px 0 28px; }
+.comparison-group h2 { font-size: 20px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 12px; margin-bottom: 10px; }
+.comparison-group h2 span { font-size: 14px; color: var(--muted); font-weight: 450; }
+.comparison-group h2 small { margin-left: auto; font-weight: 460; }
+.comparison-group strong { color: #4b5364; display: block; font-size: 13px; font-weight: 600; }
+.comparison-group small { display: block; font-size: 13px; color: #5d6576; line-height: 1.4; }
+.shared-list, .unique, .empty { border: 1px solid var(--line); background: white; border-radius: 12px; padding: 12px 18px; }
+.shared-list { margin-bottom: 10px; }
+.shared-list:has(.shared) { background: #f3f1ff; border-color: #e1dcfa; }
+.shared { text-align: center; }
+.shared .tag { margin: 0 auto 6px; background: white; }
+.shared + .shared { padding-top: 10px; border-top: 1px solid #e1dcfa; margin-top: 10px; }
+.shared .two { text-align: left; }
+.unique > small { margin: 11px 0; }
+.match { text-align: left; width: 100%; gap: 10px; justify-content: start; padding: 9px 0; font-size: 15px; font-weight: 550; }
+.match svg { color: var(--tone); }
+.match small { font-weight: 420; margin-top: 2px; }
+.match + .match { border-top: 1px solid var(--line); }
+.match:hover { color: var(--purple); }
+.examples figure { margin: 12px 0; }
+.examples p { font-size: 14px; }
+@media (max-width: 1240px) {
+    header { gap: 20px; padding: 0 18px; }
+    nav a { padding-inline: 10px; }
+}
 @media (max-width: 1040px) {
     header { gap: 20px; padding: 0 18px; }
     nav a { padding: 9px 10px; }
@@ -230,6 +276,14 @@ dialog::backdrop { background: #13172940; backdrop-filter: blur(2px); }
     .finder span, .finder kbd { display: none; }
     .content { padding-inline: 20px; }
     #mini { width: 123px; height: 82px; }
+    nav { gap: 2px; }
+    nav a { padding-inline: 7px; gap: 5px; }
+    .picker { bottom: 14px; }
+}
+@media (max-width: 890px) {
+    nav a svg { display: none; }
+    .picking #mini { display: none; }
+    .picker { right: 16px; left: auto; transform: none; }
 }
 @media (max-width: 760px) {
     #canvas { top: 114px; overflow: auto; touch-action: pan-y; cursor: auto; }
@@ -262,8 +316,27 @@ dialog::backdrop { background: #13172940; backdrop-filter: blur(2px); }
     .content h1 { font-size: 25px; }
     .actions { padding: 8px 14px; }
     .btn { width: 38px; height: 38px; }
+    .picking #canvas { bottom: 88px; }
+    .picker { left: 10px; right: 10px; justify-content: center; bottom: 10px; gap: 3px; }
+    .picker button { padding: 6px 8px; font-size: 13px; line-height: 1.25; min-width: 0; overflow-wrap: anywhere; }
+    .picker .btn { margin-left: auto; }
+    .chosen svg { display: none; }
+    .shelf.comparison { padding: 20px 12px; }
+    .compare-heading h1 { font-size: 21px; }
+    .compare-link { font-size: 13px; white-space: nowrap; padding: 8px; }
+    .two { gap: 9px; }
+    .pair { padding: 10px 0; }
+    .pair-item, .unique, .shared-list { padding: 10px; }
+    .pair-item [data-go] { font-size: 16px; }
+    .pair-item svg, .match svg { display: none; }
+    .pair-item .change { margin-left: 0; }
+    .pair-item .row { justify-content: space-between; }
+    .shared-list strong { margin-bottom: 4px; }
+    .comparison-group { margin: 10px 0 22px; }
+    .comparison-group h2 small { margin-left: 0; }
+    .examples { grid-template-columns: 1fr; gap: 18px; }
 }
 @media (max-width: 375px) {
-    nav a { padding: 7px 3px; }
+    nav a { padding: 7px 3px; font-size: 12px; }
     #mini { display: none; }
 }

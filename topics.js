@@ -68,13 +68,13 @@ topic("sprintz", "double", "Sprintz", "wave", "sprintz",
 topic("zigzag", "delta", "ZigZag", "zig", "proto sprintz cb",
     "Превращает маленькие отрицательные и положительные числа в маленькие беззнаковые. Полезно после Delta, если значения могут уменьшаться.",
     "Разность:−2 −1 0 +1 +2|Код:*3 *1 *0 *2 *4",
-    "Само преобразование не убирает байты. В нашем кодеке для ClickHouse шаг −1 превращается в 1, а затем коды упаковываются битами. Для монотонных данных ZigZag может добавить лишний бит.");
+    "Само преобразование не убирает байты. Шаг −1 превращается в 1, и теперь для его записи при битовой упаковке достаточно одного бита. Если все шаги положительные, ZigZag может добавить лишний бит.");
 topic("fastlanes", "delta", "FastLanes", "lanes", "fast flfile d4 simd",
     "FastLanes задаёт общий порядок для вектора из 1024 значений. Одна раскладка подходит для FOR, DELTA, DICT и RLE. Это варианты, а не четыре обязательных этапа. Например, для DELTA на UInt32 параллельно восстанавливаются 32 цепочки по 32 значения.",
     "Цепочка A:A₀ A₁ A₂ …|Цепочка B:B₀ B₁ B₂ …|Шаг SIMD 1:*ΔA₁ *ΔB₁ *ΔC₁ *…|Шаг SIMD 2:ΔA₂ ΔB₂ ΔC₂ …",
     "На схеме один шаг декодера, не порядок байтов UTL. Unified Transposed Layout сохраняет одинаковую перестановку строк в колонках разной ширины. SIMD помогает декодировать значения. Сравнить их с порогом и получить маску — отдельная операция, SIMD-скан.", "UTL unified transposed layout SIMD Fast Lanes транспонирование");
 topic("interblock", "fastlanes", "InterBlock", "flask", "cb",
-    "В нашем стенде соседние цепочки по 32 значения собраны в группы по 4, 8, 16 или 32. У группы свои базы и ширина. Дельты одного шага лежат рядом, без перестановки плиток UTL.",
+    "Собираем по 4, 8, 16 или 32 цепочки длиной 32 значения в независимые группы. У каждой группы свои базы и ширина кода. Дельты одного шага лежат рядом: их можно складывать параллельно, а группы без нужных строк — пропускать.",
     "Группа 1:~A ~B ~C ~D|Группа 2:E₀ F₀ G₀ H₀|Шаг 1:ΔE₁ ΔF₁ ΔG₁ ΔH₁|Шаг 2:ΔE₂ *ΔF₂ ΔG₂ ΔH₂|Шаг 3:~ΔE₃ ~ΔF₃ ~ΔG₃ ~ΔH₃",
     "Нужна только F₂: первую группу пропускаем целиком, во второй считаем все цепочки до шага 2. Для этого нужны номера выбранных строк или маска. ZigZag решает другую задачу: превращает отрицательные шаги в короткие беззнаковые коды перед упаковкой.", "custom наш clickbench clickhouse mask маска select prewhere");
 topic("checkpoints", "delta", "Checkpoints", "flag", "delta d4",
@@ -313,13 +313,10 @@ const codecs = new Set([
 
 // Each target describes what it takes from a source. This is separate from the
 // reading tree: a format can draw on ideas from several unrelated branches.
-const uses = {
+const declaredUses = {
     interblock: {
         fastlanes: "SIMD по цепочкам",
-        checkpoints: "База каждой цепочки",
-        delta: "Разности с соседом",
-        zigzag: "Вариант IB-ZZ",
-        packing: "Упаковка группы",
+        zigzag: "Кодирование знаковых дельт",
         skip: "Пустые группы по маске",
         partial: "До последнего шага",
     },
@@ -333,7 +330,7 @@ const uses = {
     partial: {checkpoints: "Начало нужного префикса", late: "Маска первого фильтра"},
     simdbp: {packing: "Общая ширина блока"},
     pfor: {for: "База и смещения", packing: "Младшие биты"},
-    fastpfor: {pfor: "Поток исключений", packing: "Упаковка фрагментов"},
+    fastpfor: {pfor: "Поток исключений"},
     stream: {varint: "Переменная длина"},
     sprintz: {packing: "Ошибки прогноза", zigzag: "Знаковые ошибки", rle: "Серии нулей"},
     ree: {rle: "Серии с границами"},
@@ -356,6 +353,36 @@ const uses = {
     flfile: {fastlanes: "Векторная раскладка", cascade: "Цепочки кодирования"},
     btr: {cascade: "Рекурсивное сжатие", fsst: "Сжатие подстрок", dict: "Словарные коды"},
 };
+
+// An input already reachable through another input is not a direct edge.
+// Compute this once, independently of expanded branches and display filters.
+function directDependencies(graph) {
+    const ancestors = new Map();
+    const visiting = new Set();
+    function collect(id) {
+        if (ancestors.has(id)) return ancestors.get(id);
+        if (visiting.has(id)) throw new Error("Цикл зависимостей: " + id);
+        visiting.add(id);
+        const found = new Set();
+        for (const input of Object.keys(graph[id] || {})) {
+            found.add(input);
+            for (const ancestor of collect(input)) found.add(ancestor);
+        }
+        visiting.delete(id);
+        ancestors.set(id, found);
+        return found;
+    }
+
+    return Object.fromEntries(Object.entries(graph).map(([target, inputs]) => {
+        collect(target);
+        const ids = Object.keys(inputs);
+        const direct = Object.entries(inputs).filter(([id]) =>
+            !ids.some(other => other !== id && collect(other).has(id)));
+        return [target, Object.fromEntries(direct)];
+    }));
+}
+
+const uses = directDependencies(declaredUses);
 
 for (const item of topics.values()) {
     item.roles = [layouts.has(item.id) && "Layout", codecs.has(item.id) && "Codec"].filter(Boolean);
