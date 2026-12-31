@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#ffffff">
+    <title>Column Atlas — кодеки и раскладки данных</title>
+    <link rel="icon" href="mark.svg">
+    <link rel="stylesheet" href="atlas.css">
+    <script defer src="sources.js"></script>
+    <script defer src="topics.js"></script>
+    <script defer src="icons.js"></script>
+    <script defer src="atlas.js"></script>
+</head>
+<body>
+    <header>
+        <a class="brand" href="#map"><img src="mark.svg" width="32" height="32" alt="">Column Atlas</a>
+        <nav aria-label="Навигация">
+            <a href="#map" data-page="map"><i data-icon="map"></i>Карта</a>
+            <a href="#library" data-page="library"><i data-icon="book"></i>Библиотека</a>
+            <a href="#saved" data-page="saved"><i data-icon="save"></i>Закладки</a>
+        </nav>
+        <div class="tools">
+            <button type="button" class="finder" id="find" aria-label="Поиск по темам и источникам">
+                <i data-icon="search"></i><span>Поиск</span><kbd>⌘ K</kbd>
+            </button>
+            <button id="help" class="btn" aria-label="Как пользоваться картой" title="О карте"><i data-icon="help"></i></button>
+        </div>
+    </header>
+    <main>
+        <section id="map" aria-label="Карта кодеков и раскладок">
+            <div id="canvas">
+                <div id="world"><svg id="edges" aria-hidden="true"></svg><div id="nodes"></div></div>
+            </div>
+            <div class="filters">
+                <button id="choose" aria-expanded="false" aria-controls="sections" class="float">
+                    <i data-icon="grid"></i><span>Все разделы</span><i data-icon="chevron"></i>
+                </button>
+                <div id="sections" class="float" hidden></div>
+                <button class="float btn" id="expand" title="Раскрыть все ветки" aria-label="Раскрыть все ветки"><i data-icon="expand"></i></button>
+                <button class="float" id="overview" data-dismiss hidden><i data-icon="back"></i>К карте</button>
+                <div class="float roles" role="group" aria-label="Подсветить тип">
+                    <button data-role="" aria-pressed="true">Все</button>
+                    <button data-role="Layout" aria-pressed="false" title="Как данные расположены"><b class="badge layout">L</b>Layout</button>
+                    <button data-role="Codec" aria-pressed="false" title="Как значения закодированы"><b class="badge codec">C</b>Codec</button>
+                </div>
+            </div>
+            <div class="key float"><span class="sample"></span>Ветка<span class="sample dashed"></span>Связь идей</div>
+            <div class="zoom float">
+                <button id="out" class="btn" title="Отдалить" aria-label="Отдалить"><i data-icon="minus"></i></button>
+                <button id="percent" title="Масштаб 100%">100%</button>
+                <button id="in" class="btn" title="Приблизить" aria-label="Приблизить"><i data-icon="plus"></i></button>
+                <span></span>
+                <button id="fit" class="btn" title="Вписать граф" aria-label="Вписать граф"><i data-icon="fit"></i></button>
+            </div>
+            <button id="mini" class="float" aria-label="Навигация по карте" title="Перейти к участку карты"></button>
+        </section>
+        <section id="collection" hidden></section>
+        <aside id="detail" hidden aria-label="Карточка темы"></aside>
+    </main>
+    <dialog id="searchBox" aria-label="Поиск">
+        <div class="search-bar">
+            <i data-icon="search"></i><input id="query" type="search" autocomplete="off" placeholder="Тема, статья или автор…" aria-label="Поисковый запрос">
+            <button class="btn" data-close aria-label="Закрыть"><i data-icon="x"></i></button>
+        </div>
+        <div id="matches"></div>
+    </dialog>
+    <dialog id="guide" aria-labelledby="helpTitle">
+        <button class="btn close" data-close aria-label="Закрыть"><i data-icon="x"></i></button>
+        <img src="mark.svg" width="38" alt="">
+        <h2 id="helpTitle">Как читать карту</h2>
+        <p><b>Layout</b> — что лежит рядом в памяти. <b>Codec</b> — как представлены значения. Обе метки означают, что метод меняет и то и другое. Кнопки над картой подсвечивают темы нужного типа.</p>
+        <p>Сплошные линии ведут от раздела к подтемам. Пунктир идёт от идеи к тому, где она применяется. Это может быть отдельный вариант или следующий шаг, а не обязательное условие.</p>
+        <p>Нажмите на тему, чтобы увидеть её связи с другими ветками. Например, у FastLanes есть несколько вариантов кодирования, а результат можно передать в SIMD-скан.</p>
+        <p>Нажмите на название, чтобы открыть пример и список чтения. Кнопка с плюсом у узла раскрывает подтемы. <b>Custom</b> отмечает наш эксперимент.</p>
+        <p>Двигайте карту мышью или пальцем. Меняйте масштаб колёсиком или двумя пальцами. Кнопка с рамкой впишет граф в окно.</p>
+        <p>Поиск — <kbd>/</kbd> или <kbd>Ctrl K</kbd> / <kbd>⌘ K</kbd>. Закрыть карточку — <kbd>Esc</kbd>. Закладки хранятся только в этом браузере.</p>
+        <button class="primary" data-go="delta">Начать с Delta <i data-icon="arrow"></i></button>
+    </dialog>
+    <div id="notice" role="status"></div>
+</body>
+</html>
