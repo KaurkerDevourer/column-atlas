@@ -44,8 +44,7 @@ function badges(item, full = false) {
         `<b class="badge ${type.toLowerCase()}" title="${type}">${full ? type : type[0]}</b>`).join("")}</span>`;
 }
 
-// Keep the full set of connections in one place. A topic can have many inputs
-// and consumers, including ones hidden in a different section of the tree.
+// Directed dependencies only: comparison must not treat a reading path as a codec input.
 function connections(id) {
     // The string "null" identifies the validity bitmap, null means overview.
     if (id === null) return { incoming: [], outgoing: [] };
@@ -53,6 +52,16 @@ function connections(id) {
     const outgoing = Object.entries(uses).filter(([, inputs]) => inputs[id])
         .map(([target, inputs]) => [target, inputs[id]]);
     return { incoming, outgoing };
+}
+
+// Navigation includes both kinds of edge. If the same neighbour is also a
+// dependency (in either direction), keep its more informative caption once.
+function neighbours(item) {
+    const {incoming, outgoing} = connections(item.id);
+    const linked = new Set([...incoming, ...outgoing].map(([id]) => id));
+    const parent = item.parent && !linked.has(item.parent) ? [[item.parent, "Вверх по ветке"]] : [];
+    const children = item.children.filter(id => !linked.has(id)).map(id => [id, "Дальше по ветке"]);
+    return {parent, children, incoming, outgoing};
 }
 function highlightRole() {
     for (const button of document.querySelectorAll("[data-role]")) {
@@ -83,9 +92,10 @@ function node(id, side, caption = "") {
     const item = topics.get(id);
     const el = document.createElement("div");
     const hub = focused ? id === selected : id in groups;
-    el.className = `node colored ${side < 0 ? "left" : ""} ${hub ? "hub" : ""} ${id === "root" ? "root" : ""}`;
+    const root = id === "root" && !caption;
+    el.className = `node colored ${side < 0 ? "left" : ""} ${hub ? "hub" : ""} ${root ? "root" : ""}`;
     el.style.setProperty("--tone", color(id));
-    const label = id === "root"
+    const label = root
         ? `${layers}<span>${item.name}<small>${summary}</small></span>`
         : icon(item.icon, hub ? 22 : 17) + item.name;
     const mark = saved.has(id) ? icon("save", 14).replace("<svg", '<svg class="marked"') : "";
@@ -204,16 +214,16 @@ function edge(p, kid) {
 function draw() {
     positions.clear();
     $("#nodes").replaceChildren();
-    const {incoming, outgoing} = connections(selected);
-    focused = !narrow() && !!(incoming.length || outgoing.length);
+    focused = !narrow() && selected !== null;
     $("#map").classList.toggle("focused", focused);
     $("#overview").hidden = !focused;
     $("#choose").hidden = $("#expand").hidden = focused;
     menu(false);
     const root = node(focused ? selected : "root", 0);
     if (focused) {
-        for (const [id, label] of incoming) root.kids.push(node(id, -1, label));
-        for (const [id, label] of outgoing) root.kids.push(node(id, 1, label));
+        const {parent, children, incoming, outgoing} = neighbours(topics.get(selected));
+        for (const [id, label] of [...parent, ...incoming]) root.kids.push(node(id, -1, label));
+        for (const [id, label] of [...children, ...outgoing]) root.kids.push(node(id, 1, label));
     }
     highlightRole();
     if (narrow()) {
@@ -445,17 +455,18 @@ function saveButton(item) {
     return `<button data-save="${item.id}" class="btn" aria-label="${title}" title="${title}" aria-pressed="${active}">${icon("save", 20)}</button>`;
 }
 function related(item) {
-    const { incoming, outgoing } = connections(item.id);
+    const {parent, children, incoming, outgoing} = neighbours(item);
     function list(title, links, reverse) {
         if (!links.length) return "";
         return `<h3>${title}</h3><div class="relations">${links.map(([id, label]) =>
             `<button data-go="${id}" style="--tone:${color(id)}">
                 ${icon(topics.get(id).icon, 18)}
                 <span>${topics.get(id).name}<small>${label}</small></span>
-                ${icon(reverse ? "back" : "arrow", 17)}
+                ${icon((reverse ?? id === item.parent) ? "back" : "arrow", 17)}
             </button>`).join("")}</div>`;
     }
-    return list("Из каких идей складывается", incoming, true) +
+    return list("По ветке", [...parent, ...children]) +
+        list("Из каких идей складывается", incoming, true) +
         list("Где применяется", outgoing, false);
 }
 
@@ -476,7 +487,6 @@ function details(item) {
         ${diagram(item)}
         <p>${item.note}</p>
         ${related(item)}
-        ${item.children.length ? `<h3>Дальше по ветке</h3><div class="row">${item.children.map(tag).join("")}</div>` : ""}
         <h3>${item.id === "interblock" ? "Предложение для ClickBench" : "Что почитать"}</h3>
         ${item.refs.map(id => citation(id)).join("")}
     </div>`;

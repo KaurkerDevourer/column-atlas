@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>Column Atlas · Проверка навигации</title>
+<h1>Переходы по рёбрам</h1>
+<pre id="result">Проверка…</pre>
+<iframe width="1280" height="800" title="Карта"></iframe>
+<script src="../topics.js"></script>
+<script>
+"use strict";
+const result = document.querySelector("#result");
+const page = "../index.html?test=" + Date.now();
+
+function testEdges() {
+    // Build the expected edges independently of the UI, including tree-only edges.
+    const edges = new Map();
+    function add(a, b) {
+        if (!topics.has(a) || !topics.has(b) || a === b) throw Error(`Invalid edge: ${a} — ${b}`);
+        edges.set([a, b].sort().join("/"), [a, b]);
+    }
+    for (const {id, parent} of topics.values()) if (parent) add(parent, id);
+    for (const [to, inputs] of Object.entries(uses)) {
+        for (const from of Object.keys(inputs)) add(from, to);
+    }
+    if (!edges.has("checkpoints/ef")) throw Error("Missing edge: Checkpoints — Elias–Fano");
+    return [...edges.values()];
+}
+
+// Start each group at a fresh deep link. A long sequence of hash changes
+// in one document can trigger the browser's navigation rate limit.
+async function openTopic(id, width) {
+    const old = document.querySelector("iframe");
+    const frame = old.cloneNode(false);
+    const loaded = new Promise(resolve => { frame.onload = resolve; });
+    frame.width = width;
+    frame.src = page + "#" + id;
+    old.replaceWith(frame);
+    await loaded;
+    return frame.contentWindow;
+}
+
+async function clickThrough(app, selector, from, to) {
+    const step = `${app.innerWidth}px: ${from} → ${to}`;
+    const buttons = app.document.querySelectorAll(`${selector}[data-go="${to}"]`);
+    if (buttons.length !== 1) throw Error(`${step}: expected one button, found ${buttons.length}`);
+    const button = buttons[0];
+    if (button.closest("#detail")) button.scrollIntoView({block: "center"});
+    const {x, y, width, height} = button.getBoundingClientRect();
+    if (button.disabled || !button.contains(app.document.elementFromPoint(x + width/2, y + height/2))) {
+        throw Error(step + ": button hidden, covered or disabled");
+    }
+    await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(Error(step + ": no navigation")), 3000);
+        app.addEventListener("hashchange", () => {
+            clearTimeout(timeout);
+            resolve();
+        }, {once: true});
+        button.click();
+    });
+    if (app.location.hash !== "#" + to || !app.document.querySelector(`#detail:not([hidden]) [data-save="${to}"]`)) {
+        throw Error(step + ": wrong card");
+    }
+}
+
+async function testNavigation() {
+    const edges = testEdges().sort(([a], [b]) => a.localeCompare(b));
+    let clicks = 0;
+    for (const [width, selector] of [[1280, "#nodes .card"], [390, "#detail .relations button"]]) {
+        let app;
+        for (const [a, b] of edges) {
+            if (app?.location.hash !== "#" + a) app = await openTopic(a, width);
+            for (const [from, to] of [[a, b], [b, a]]) {
+                result.textContent = `${width}px: ${from} → ${to} · ${clicks} переходов`;
+                await clickThrough(app, selector, from, to);
+                clicks++;
+            }
+        }
+    }
+    result.textContent = `PASS · ${edges.length} рёбер · ${clicks} переходов (граф + карточка)`;
+}
+
+window.addEventListener("load", () => testNavigation().catch(error => {
+    result.textContent = "FAIL · " + error.message;
+    throw error;
+}));
+</script>
+</html>
