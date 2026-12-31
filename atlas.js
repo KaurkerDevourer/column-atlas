@@ -130,9 +130,9 @@ function place(p, x, y) {
 const arrowHead = `<defs><marker id="idea-tip" viewBox="0 0 10 10" refX="9" refY="5"
     markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
     <path d="M0 0 10 5 0 10 2.5 5Z" fill="#7655d8"/></marker></defs>`;
-function dashed(d, reverse = false) {
+function dashed(d) {
     return `<path d="${d}" stroke="#7655d8" stroke-width="2" fill="none" stroke-dasharray="5 5"
-        stroke-linecap="round" marker-${reverse ? "start" : "end"}="url(#idea-tip)"/>`;
+        stroke-linecap="round" marker-end="url(#idea-tip)"/>`;
 }
 // Short cross-links can stay on the overview. Longer links are shown in
 // the focused graph so they never run through unrelated sections.
@@ -181,18 +181,20 @@ function edge(p, kid) {
     const delta = (end - x) * .52;
     const thick = p.id === "root";
     const tone = color(kid.id);
-    const reverse = !!uses[p.id]?.[kid.id];
-    if (reverse || uses[kid.id]?.[p.id]) {
-        const from = x + dir * (focused ? 3 : 13);
+    // A continuation stays solid even when it also carries a dependency.
+    // In the focused view either endpoint can be the parent in the tree.
+    const branch = topics.get(kid.id).parent === p.id || topics.get(p.id).parent === kid.id;
+    if (!branch) {
+        const from = x + dir * 3;
         const to = end - dir * 3;
-        const startY = focused ? y + Math.max(-18, Math.min(18, kid.y / 12)) : y;
-        if (focused && reverse) {
+        const startY = y + Math.max(-18, Math.min(18, kid.y / 12));
+        if (dir < 0) {
             // Put each incoming arrowhead near its source, before the lines converge.
             return `<path d="M${to} ${kid.y} h25 C${to+65} ${kid.y} ${from-55} ${startY} ${from} ${startY}"
                 fill="none" stroke="#7655d8" stroke-width="2" stroke-dasharray="5 5"
                 stroke-linecap="round" marker-mid="url(#idea-tip)"/>`;
         }
-        return dashed(`M${from} ${startY} C${x+delta} ${startY} ${end-delta} ${kid.y} ${to} ${kid.y}`, reverse);
+        return dashed(`M${from} ${startY} C${x+delta} ${startY} ${end-delta} ${kid.y} ${to} ${kid.y}`);
     }
     return `<path d="M${x} ${y} C${x+delta} ${y} ${end-delta} ${kid.y} ${end} ${kid.y}"
         fill="none" stroke="${tone}" opacity="${thick ? .75 : .56}" stroke-width="${thick ? 2.5 : 1.8}"/>
@@ -265,8 +267,7 @@ function drawVertical() {
         if (depth) {
             const parent = positions.get(topics.get(p.id).parent);
             const line = `M${x-11} ${parent.y} V${p.y-9} Q${x-11} ${p.y} ${x-1} ${p.y}`;
-            edges += uses[p.id]?.[parent.id] ? dashed(line) :
-                `<path d="${line}" stroke="${color(p.id)}" opacity=".65" stroke-width="1.5" fill="none"/>`;
+            edges += `<path d="${line}" stroke="${color(p.id)}" opacity=".65" stroke-width="1.5" fill="none"/>`;
         }
     }
     $("#edges").innerHTML = arrowHead + edges + interblockEdges();
